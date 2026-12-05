@@ -3,11 +3,11 @@
 Updated by the /session-handoff workflow at the end of every session. Read this first every session.
 
 ## Current milestone
-M5-0 - M5 prerequisite decisions D-028 to D-030 recorded (Status: COMPLETE; next: M5-1 natural-drift screening script, tests and single run, then M5-2 reference model and ADWIN detector v1).
+M5-1a - Holiday calendar module, typed reference_model and drift config, schedule D-031 (Status: COMPLETE; next: M5-1b natural-drift screening script, tests and single run, then M5-2 reference model and ADWIN detector v1).
 
 ## Completed
 - Milestone M0 completed (repo initialized, environment verified with all checks passed, pre-commit installed, smoke tests passing)
-- Decisions recorded in docs/DECISIONS.md: D-001 through D-030 (D-013 accepted; D-004 confirmed architecture freeze 2026-11-16; D-015 accepted by team agreement; D-018 pre-registered M3 baseline protocol accepted; D-019 supervisor delegation, h = 1 primary, h = 5 secondary, and protocol additions; D-020 decision-map framing, justified criterion, and drift-triggered comparator; D-021 global LightGBM baseline pulled forward as M8a with 20-business-day cadence; D-022 baseline determinism via isolated per-fit generators; D-023 compute and provenance logging contract; D-024 global LightGBM baseline pre-registration; D-025 compute reporting policy and deferred timing protocol; D-026 no-new-runs forecast analysis pre-registration; D-027 D-026 implementation clarifications; D-028 holiday calendar and suppression window; D-029 return days and the Category_028 x Whse_A value -107,497; D-030 natural-drift screening protocol)
+- Decisions recorded in docs/DECISIONS.md: D-001 through D-031 (D-013 accepted; D-004 confirmed architecture freeze 2026-11-16; D-015 accepted by team agreement; D-018 pre-registered M3 baseline protocol accepted; D-019 supervisor delegation, h = 1 primary, h = 5 secondary, and protocol additions; D-020 decision-map framing, justified criterion, and drift-triggered comparator; D-021 global LightGBM baseline pulled forward as M8a with 20-business-day cadence; D-022 baseline determinism via isolated per-fit generators; D-023 compute and provenance logging contract; D-024 global LightGBM baseline pre-registration; D-025 compute reporting policy and deferred timing protocol; D-026 no-new-runs forecast analysis pre-registration; D-027 D-026 implementation clarifications; D-028 holiday calendar and suppression window; D-029 return days and the Category_028 x Whse_A value -107,497; D-030 natural-drift screening protocol; D-031 schedule to the 2027-03-01 deadline, cut line and M5-1 split)
 - Spec issues recorded in docs/SPEC_ISSUES.md: entries 1 through 27 (#16 amended with team delegation, #20 M3 baseline cadence/window, #21 amended with M4 sample-level boolean mask freeze, #22 multi-seed count resolved by D-018 #8, #23 drift-triggered naive fine-tune comparator in M6, #24 global LightGBM baseline pulled forward as M8a, #25 dead test config keys data_dir and artifacts_dir fixed in H1, #15 amended by D-028, #26 holiday window unit, #27 screening labels are not hand-edited)
 - Raw dataset profiled and documented in docs/DATA_PROFILE.md (including Section 7 updated with business-day active tier shift explanation)
 - Milestone M1 completed and verified:
@@ -114,12 +114,18 @@ M5-0 - M5 prerequisite decisions D-028 to D-030 recorded (Status: COMPLETE; next
   - docs/DECISIONS.md: D-028 (holiday calendar: IN + US union, window chosen by a 10 percent calendar-only suppression budget, unit business ticks), D-029 (return days; the stream target is max(net, 0) so -107,497 is never used by a model; detectors read demand only), D-030 (pre-registered natural-drift screening protocol, defines "qualifying" for D-020 6, includes synthetic design evidence).
   - Read-only probe of the real parquet (2026-12-04, not a protocol output): Category_028 x Whse_A has 13 return days (all target 0; 2 in warm-up, 11 in evaluation; the -107,497 day is tick 462, 2013-10-09). The 15 sparse series outside the macro-MASE set are fully explained: 12 with no pre-evaluation history, 1 with 25 pre-evaluation observations (Category_012 x Whse_A), and 2 with a frozen lag-5 MASE scale of exactly 0 (Category_025 x Whse_S and Category_010 x Whse_S); 16 series are in the set.
   - docs/results/baseline_benchmark.md item 7 wording and docs/results/forecast_analysis_reading.md section 2 updated accordingly; docs/BUILD_PLAN.md rows M5-0, M5-1, M5-2; SPEC_ISSUES #15 amended, #26 and #27 added.
+- Slice M5-1a (2026-12-05; configs/project.yaml, src and tests changed; no model, forecast or data file touched):
+  - src/driftcl/drift/holiday_calendar.py: weekday_holiday_ticks, expand_window, suppression_share, choose_window, D028_SUPPRESSION_BUDGET, D028_WINDOW_CANDIDATES (D-028; calendar dates only).
+  - src/driftcl/config.py: typed ReferenceModelConfig and DriftConfig (extra="forbid"); configs/project.yaml reference_model.holiday_window_days set to 0 (rule output on holidays 0.108); drift block values unchanged.
+  - Counts on the locked holidays version: weekday holidays US 50, IN 68, union 112; union window ticks inside ticks 0..260 for w = 0, 1, 2, 3: 21, 59, 91, 119 of 261.
+  - tests/test_drift_calendar.py: 10 test functions; tests/test_config.py: 22 test functions after the change; total 349 collected items (341 test functions) across 22 test files; ruff, format and pyright clean.
+  - docs/DECISIONS.md D-031 (schedule, cut line, M5-1 split); docs/BUILD_PLAN.md rows M5-1a and M5-1b, M9 row; .gitignore ignores *.diff.
 
 ## In progress / resume point
-- Next = M5-1: scripts/screen_natural_drift.py implementing D-030 exactly, typed reference_model and drift config blocks, reproducible synthetic calibration, one run on a clean tree, docs/results/natural_drift_screening.md. Then M5-2. No detector is built or run before the screening report is committed.
+- Next = M5-1b: scripts/screen_natural_drift.py implementing D-030 exactly, reproducible synthetic calibration, one run on a clean tree, docs/results/natural_drift_screening.md. Then M5-2. No detector is built or run before the screening report is committed.
 
 ## Failing or skipped tests
-- (none) - 336 collected test items (328 test functions) across 21 test files, ruff and pyright clean:
+- (none) - 349 collected test items (341 test functions) across 22 test files, ruff and pyright clean:
   - tests/test_analysis_bootstrap.py: 17
   - tests/test_analysis_gate.py: 11
   - tests/test_analysis_panel.py: 8
@@ -129,7 +135,8 @@ M5-0 - M5 prerequisite decisions D-028 to D-030 recorded (Status: COMPLETE; next
   - tests/test_baselines_gbm.py: 14
   - tests/test_baselines_neural.py: 41 (43 items)
   - tests/test_batching.py: 24
-  - tests/test_config.py: 19
+  - tests/test_config.py: 22
+  - tests/test_drift_calendar.py: 10
   - tests/test_harness.py: 15
   - tests/test_lightgbm_selection.py: 7
   - tests/test_loader.py: 17
@@ -197,16 +204,21 @@ M5-0 - M5 prerequisite decisions D-028 to D-030 recorded (Status: COMPLETE; next
 
 ## Open issues / questions for the team
 - Supervisor delegated the decisions to the team on 2026-11-15 (D-019); no supervisor confirmation exists.
-- Holiday calendar: decided in D-028 (IN + US union, window by the 10 percent suppression budget); warehouse countries remain unverified (SPEC_ISSUES 15); M5-1 recomputes the counts on the locked holidays version (0.108).
+- Holiday calendar: decided in D-028 (IN + US union, window by the 10 percent suppression budget); warehouse countries remain unverified (SPEC_ISSUES 15). Counts recomputed in M5-1a on the locked holidays version 0.108 (see the Slice M5-1a entry); configured window 0 business ticks.
 - Return days and the value -107,497: decided in D-029 (target is max(net, 0); 13 return days in Category_028 x Whse_A, all with target 0; detectors read demand only).
 - selected_model_sha256 51af18530040f6bd4d76c04473237615802d9889526c0f453bfd6e02ab8ee535 (also in docs/results/baseline_benchmark.md) is the hash of the Windows working copy (CRLF line endings). The same file as stored in git (LF) hashes to 87205b70b861fdd65b6c76ff215feb9398f06fa81ebc62b10717ff87004fcba5. No .gitattributes exists. Do not add one or renormalise line endings without a decision, because the logged evaluation hash is tied to the Windows working copy bytes.
 - selected_lightgbm_sha256 db38cfd51d9467b52e2c0d31407f96ab2ba1e62da7dadd77ec0167e86a70ea0a (also in docs/results/baseline_benchmark.md) is the hash of the Windows working copy (CRLF line endings). The same file as stored in git (LF) hashes to 533d76c2668911876ef9bb4b9d86b6a1ad56b320acdb91a0f3c36e5f752a72a0. As with selected_model_sha256, no .gitattributes exists and line endings must not be renormalised.
 - Fit wall time on the development laptop varies up to 4.5x (max/min) across runs doing identical work; cause not established (laptop in use, Balanced power plan). Counters are exact. Controlled timing is deferred to M10, D-025.
 - docs/results/forecast_analysis.md is hash-pinned as committed (LF): SHA-256 5434EDD119087ADEC65B21E21E28F0AAE788E9D27D2953E27063856C0A9CD36C. On a CRLF Windows working copy the same file hashes to 648A28E65B2048395100005AF0E20B1379FAAE8C8EFA873A4724DE9AC06339FF. Verify the committed bytes with git show HEAD:docs/results/forecast_analysis.md redirected through cmd /c, then Get-FileHash. Do not renormalise line endings.
+- Audit note 2026-12-05 (static scan for TODO/print/broad except/unused public names/hard-coded literals, plus reading config.py, mlflow_logger.py and the rho path of analysis/report.py; not a line-by-line review of all files; nothing was changed): src/driftcl/evaluation/mlflow_logger.py uses getattr(config.paths, "artifacts_dir", "./mlartifacts") although PathsConfig has no such key (SPEC_ISSUES #25 removed the same pattern elsewhere); it is reached only for tracking URIs that are neither sqlite nor file. Fix when that file is next touched (M6), with a test.
+- Audit note 2026-12-05: lightgbm_candidate_key, retrain_ticks, set_seed, bootstrap.paired_macro_samples and bootstrap.lower_volume_samples are referenced only by tests (set_seed is kept for scripts, D-022). The production analysis path in analysis/report.py uses weighted_series_mae, macro_metric_samples, paired_difference, log_mae_ratio and spearman_rows instead. The analysis code is left untouched because it is frozen after the pre-registered run (D-026 9 and 10).
+- Audit note 2026-12-05: the config blocks ewc, replay, retrain and serving are still untyped dicts and accept unknown keys silently; they are typed in M6 (retrain), M7 (ewc, replay) and M11 (serving, if built).
+- Audit note 2026-12-05: scripts/analyze_forecasts.py repeats the literal tracking URI sqlite:///mlflow.db as its default instead of reading paths.mlflow_uri; left unchanged (analysis script is frozen).
+- Audit note 2026-12-05: the repository has no README.md or LICENSE; a README is written with the report (M14).
 
 ## Next 3 actions
-1. M5-1 natural-drift screening script, tests and single run (D-030).
-2. M5-2 reference model and ADWIN detector v1 (after M5-1 is merged and run).
+1. M5-1b natural-drift screening script, tests and single run (D-030).
+2. M5-2 reference model and ADWIN detector v1 (after M5-1b is merged and run).
 3. M6 walking skeleton (detect, naive retrain, candidate, gate, swap) including the drift-triggered segment-only naive fine-tune comparator (D-020 4).
 
 ## Team roles (spec Sec 10)
