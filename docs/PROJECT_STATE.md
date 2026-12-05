@@ -3,11 +3,11 @@
 Updated by the /session-handoff workflow at the end of every session. Read this first every session.
 
 ## Current milestone
-M5-1a - Holiday calendar module, typed reference_model and drift config, schedule D-031 (Status: COMPLETE; next: M5-1b natural-drift screening script, tests and single run, then M5-2 reference model and ADWIN detector v1).
+M5-1b - Natural-drift screening library, script and tests, D-032 (Status: COMPLETE; next: M5-1c single screening run and report, then M5-2 reference model and ADWIN detector v1).
 
 ## Completed
 - Milestone M0 completed (repo initialized, environment verified with all checks passed, pre-commit installed, smoke tests passing)
-- Decisions recorded in docs/DECISIONS.md: D-001 through D-031 (D-013 accepted; D-004 confirmed architecture freeze 2026-11-16; D-015 accepted by team agreement; D-018 pre-registered M3 baseline protocol accepted; D-019 supervisor delegation, h = 1 primary, h = 5 secondary, and protocol additions; D-020 decision-map framing, justified criterion, and drift-triggered comparator; D-021 global LightGBM baseline pulled forward as M8a with 20-business-day cadence; D-022 baseline determinism via isolated per-fit generators; D-023 compute and provenance logging contract; D-024 global LightGBM baseline pre-registration; D-025 compute reporting policy and deferred timing protocol; D-026 no-new-runs forecast analysis pre-registration; D-027 D-026 implementation clarifications; D-028 holiday calendar and suppression window; D-029 return days and the Category_028 x Whse_A value -107,497; D-030 natural-drift screening protocol; D-031 schedule to the 2027-03-01 deadline, cut line and M5-1 split)
+- Decisions recorded in docs/DECISIONS.md: D-001 through D-032 (D-013 accepted; D-004 confirmed architecture freeze 2026-11-16; D-015 accepted by team agreement; D-018 pre-registered M3 baseline protocol accepted; D-019 supervisor delegation, h = 1 primary, h = 5 secondary, and protocol additions; D-020 decision-map framing, justified criterion, and drift-triggered comparator; D-021 global LightGBM baseline pulled forward as M8a with 20-business-day cadence; D-022 baseline determinism via isolated per-fit generators; D-023 compute and provenance logging contract; D-024 global LightGBM baseline pre-registration; D-025 compute reporting policy and deferred timing protocol; D-026 no-new-runs forecast analysis pre-registration; D-027 D-026 implementation clarifications; D-028 holiday calendar and suppression window; D-029 return days and the Category_028 x Whse_A value -107,497; D-030 natural-drift screening protocol; D-031 schedule to the 2027-03-01 deadline, cut line and M5-1 split; D-032 D-030 implementation clarifications and run protocol)
 - Spec issues recorded in docs/SPEC_ISSUES.md: entries 1 through 27 (#16 amended with team delegation, #20 M3 baseline cadence/window, #21 amended with M4 sample-level boolean mask freeze, #22 multi-seed count resolved by D-018 #8, #23 drift-triggered naive fine-tune comparator in M6, #24 global LightGBM baseline pulled forward as M8a, #25 dead test config keys data_dir and artifacts_dir fixed in H1, #15 amended by D-028, #26 holiday window unit, #27 screening labels are not hand-edited)
 - Raw dataset profiled and documented in docs/DATA_PROFILE.md (including Section 7 updated with business-day active tier shift explanation)
 - Milestone M1 completed and verified:
@@ -120,12 +120,21 @@ M5-1a - Holiday calendar module, typed reference_model and drift config, schedul
   - Counts on the locked holidays version: weekday holidays US 50, IN 68, union 112; union window ticks inside ticks 0..260 for w = 0, 1, 2, 3: 21, 59, 91, 119 of 261.
   - tests/test_drift_calendar.py: 10 test functions; tests/test_config.py: 22 test functions after the change; total 349 collected items (341 test functions) across 22 test files; ruff, format and pyright clean.
   - docs/DECISIONS.md D-031 (schedule, cut line, M5-1 split); docs/BUILD_PLAN.md rows M5-1a and M5-1b, M9 row; .gitignore ignores *.diff.
+- Slice M5-1b (2026-12-05; src, scripts, tests and docs changed; no model, forecast or data file touched; the screen was NOT run on real series):
+  - `src/driftcl/drift/screening.py`: pure statistical functions and D-030 / D-032 constants for block log-demand, MAD sigma, Pelt segmentation, contrast classification, and pairwise recurrence flagging.
+  - `src/driftcl/drift/screening_calibration.py`: seeded 7-row synthetic calibration (D-032 10) and ASCII table formatter.
+  - `scripts/screen_natural_drift.py`: CLI and runner implementing D-030 / D-032 hash/axis/eligibility checks, `--check-only`, `--calibration-only`, clean-tree/no-overwrite guards, and 12-section deterministic report.
+  - `tests/test_drift_screening.py`: 13 unit, oracle, generator-property and mutation-pinning tests for screening primitives, boundaries, recurrence guard, window check, and calibration.
+  - `tests/test_screen_natural_drift_script.py`: 9 synthetic-parquet integration tests for stop conditions, `--check-only`, `--calibration-only`, floor/recurrence/arithmetic invariants, and byte determinism.
+  - docs/DECISIONS.md D-032 (D-030 implementation clarifications and run protocol); docs/BUILD_PLAN.md rows M5-1b, M5-1c, M5-2.
+  - Synthetic calibration (synthetic, 1000 replicates, seed 20261205): iid_null 0.0% (D-030 0, coach 0); ar1_0.5_null 17.0% (14, 18); ar1_0.8_null 86.5% (80, 89); sinusoid_null 19.7% (17, 18); ar1_0.5_step_0.5 17.1% (21, 18); ar1_0.5_step_1.0 91.5% (90, 91); ar1_0.5_step_1.5 99.1% (99, 99).
+  - Real-data `--check-only` output: total_series 94, eligible 81, introduction 12, insufficient_history 1, return_days_all 378, return_days_eligible 353 (core 41 eligible; extended 22 eligible; sparse 18 eligible / 12 introduction / 1 insufficient_history).
 
 ## In progress / resume point
-- Next = M5-1b: scripts/screen_natural_drift.py implementing D-030 exactly, reproducible synthetic calibration, one run on a clean tree, docs/results/natural_drift_screening.md. Then M5-2. No detector is built or run before the screening report is committed.
+- Next = M5-1c: after M5-1b is merged, run python scripts/screen_natural_drift.py once on a clean tree at the merged commit (D-032 11) and commit docs/results/natural_drift_screening.md. Then M5-2. No detector is built or run before the screening report is committed.
 
 ## Failing or skipped tests
-- (none) - 349 collected test items (341 test functions) across 22 test files, ruff and pyright clean:
+- (none) - 371 collected test items (363 test functions) across 24 test files, ruff and pyright clean:
   - tests/test_analysis_bootstrap.py: 17
   - tests/test_analysis_gate.py: 11
   - tests/test_analysis_panel.py: 8
@@ -137,12 +146,14 @@ M5-1a - Holiday calendar module, typed reference_model and drift config, schedul
   - tests/test_batching.py: 24
   - tests/test_config.py: 22
   - tests/test_drift_calendar.py: 10
+  - tests/test_drift_screening.py: 13
   - tests/test_harness.py: 15
   - tests/test_lightgbm_selection.py: 7
   - tests/test_loader.py: 17
   - tests/test_metrics.py: 16
   - tests/test_mlflow_logger.py: 9
   - tests/test_run_baseline.py: 21 (27 items)
+  - tests/test_screen_natural_drift_script.py: 9
   - tests/test_selection.py: 18
   - tests/test_series.py: 22
   - tests/test_simulator.py: 18
@@ -217,8 +228,8 @@ M5-1a - Holiday calendar module, typed reference_model and drift config, schedul
 - Audit note 2026-12-05: the repository has no README.md or LICENSE; a README is written with the report (M14).
 
 ## Next 3 actions
-1. M5-1b natural-drift screening script, tests and single run (D-030).
-2. M5-2 reference model and ADWIN detector v1 (after M5-1b is merged and run).
+1. M5-1c single screening run and report (D-030, D-032 11).
+2. M5-2 reference model and ADWIN detector v1 (after M5-1c is merged).
 3. M6 walking skeleton (detect, naive retrain, candidate, gate, swap) including the drift-triggered segment-only naive fine-tune comparator (D-020 4).
 
 ## Team roles (spec Sec 10)
