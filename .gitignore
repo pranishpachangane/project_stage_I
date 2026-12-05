@@ -32,5 +32,6 @@ mlartifacts/
 
 # scratch
 scratch/
+*.diff
 .DS_Store
 Thumbs.db

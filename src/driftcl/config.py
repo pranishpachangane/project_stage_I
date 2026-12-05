@@ -280,11 +280,79 @@ class SelectionConfig(BaseModel):
         return self
 
 
+class ReferenceModelConfig(BaseModel):
+    """Configuration for the frozen seasonal reference model and holiday suppression."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    refresh_every_days: int = 90
+    holiday_window_days: int = 0
+    country_calendars: list[str] = Field(default_factory=lambda: ["IN", "US"])
+
+    @model_validator(mode="after")
+    def _validate_reference_model_config(self) -> Self:
+        if self.refresh_every_days < 1:
+            raise ValueError(
+                f"ReferenceModelConfig refresh_every_days ({self.refresh_every_days}) must be >= 1"
+            )
+        if self.holiday_window_days < 0:
+            raise ValueError(
+                f"ReferenceModelConfig holiday_window_days ({self.holiday_window_days}) "
+                "must be >= 0"
+            )
+        if not self.country_calendars:
+            raise ValueError("ReferenceModelConfig country_calendars must be non-empty")
+        for code in self.country_calendars:
+            if not (len(code) == 2 and code.isascii() and code.isalpha() and code.isupper()):
+                raise ValueError(
+                    f"ReferenceModelConfig country_calendars entry {code!r} must be two "
+                    "uppercase ASCII letters"
+                )
+        if len(set(self.country_calendars)) != len(self.country_calendars):
+            raise ValueError(
+                f"ReferenceModelConfig country_calendars ({self.country_calendars}) "
+                "must have unique entries"
+            )
+        return self
+
+
+class DriftConfig(BaseModel):
+    """Configuration for residual drift detection, cooldown, and severity override."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    detector: Literal["adwin", "page_hinkley"] = "adwin"
+    adwin_delta: float = 0.002
+    cooldown_days: int = 14
+    severity_override_z: float = 6.0
+    baseline_std_window_days: int = 60
+
+    @model_validator(mode="after")
+    def _validate_drift_config(self) -> Self:
+        if not (0.0 < self.adwin_delta < 1.0):
+            raise ValueError(
+                f"DriftConfig adwin_delta ({self.adwin_delta}) must satisfy 0 < adwin_delta < 1"
+            )
+        if self.cooldown_days < 0:
+            raise ValueError(f"DriftConfig cooldown_days ({self.cooldown_days}) must be >= 0")
+        if not (self.severity_override_z > 0.0):
+            raise ValueError(
+                f"DriftConfig severity_override_z ({self.severity_override_z}) must be > 0"
+            )
+        if self.baseline_std_window_days < 2:
+            raise ValueError(
+                f"DriftConfig baseline_std_window_days ({self.baseline_std_window_days}) "
+                "must be >= 2"
+            )
+        return self
+
+
 class ProjectConfig(BaseModel):
     """Root configuration object loaded from configs/project.yaml.
 
-    Paths, data, simulator, evaluation, model, baselines, and selection sections are strictly typed.
-    Other sections are preserved as dicts until their respective milestones.
+    Paths, data, simulator, evaluation, model, baselines, selection, lightgbm_grid,
+    reference_model, and drift sections are strictly typed.
+    Other sections (ewc, replay, retrain, serving) stay dicts until their respective milestones.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -298,6 +366,8 @@ class ProjectConfig(BaseModel):
     baselines: BaselinesConfig = Field(default_factory=BaselinesConfig)
     selection: SelectionConfig = Field(default_factory=SelectionConfig)
     lightgbm_grid: tuple[LightGBMConfig, ...] = Field(default=DEFAULT_LIGHTGBM_GRID)
+    reference_model: ReferenceModelConfig = Field(default_factory=ReferenceModelConfig)
+    drift: DriftConfig = Field(default_factory=DriftConfig)
 
     @field_validator("lightgbm_grid")
     @classmethod
@@ -343,9 +413,7 @@ class ProjectConfig(BaseModel):
             )
         return self
 
-    # Untyped sections (to be typed in subsequent milestones)
-    reference_model: dict[str, Any] = Field(default_factory=dict)
-    drift: dict[str, Any] = Field(default_factory=dict)
+    # Untyped sections (ewc, replay, retrain, serving stay dicts until their milestones)
     ewc: dict[str, Any] = Field(default_factory=dict)
     replay: dict[str, Any] = Field(default_factory=dict)
     retrain: dict[str, Any] = Field(default_factory=dict)

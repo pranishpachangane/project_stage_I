@@ -12,11 +12,13 @@ from driftcl.config import (
     DEFAULT_LIGHTGBM_GRID,
     BaselinesConfig,
     DataConfig,
+    DriftConfig,
     EvaluationConfig,
     LightGBMConfig,
     ModelConfig,
     PathsConfig,
     ProjectConfig,
+    ReferenceModelConfig,
     SelectionConfig,
     SelectionConfigItem,
     SimulatorConfig,
@@ -29,6 +31,8 @@ def test_load_config_default() -> None:
     assert isinstance(config, ProjectConfig)
     assert isinstance(config.paths, PathsConfig)
     assert isinstance(config.data, DataConfig)
+    assert isinstance(config.reference_model, ReferenceModelConfig)
+    assert isinstance(config.drift, DriftConfig)
     assert isinstance(config.paths.raw_dir, Path)
     assert isinstance(config.paths.processed_dir, Path)
     assert config.seed == 42
@@ -38,7 +42,7 @@ def test_load_config_default() -> None:
     assert config.data.tier_threshold_core == 900
     assert config.data.tier_threshold_extended == 500
     assert config.data.undated_flag_share == 0.05
-    assert isinstance(config.drift, dict)
+    assert isinstance(config.ewc, dict)
 
 
 def test_load_config_missing_file() -> None:
@@ -290,23 +294,31 @@ def test_forbid_extra_keys_in_typed_configs() -> None:
         SelectionConfig(extra_param=123)  # type: ignore[call-arg]
 
     with pytest.raises(ValidationError, match="extra_forbidden"):
+        ReferenceModelConfig(extra_param=123)  # type: ignore[call-arg]
+
+    with pytest.raises(ValidationError, match="extra_forbidden"):
+        DriftConfig(extra_param=123)  # type: ignore[call-arg]
+
+    with pytest.raises(ValidationError, match="extra_forbidden"):
         ProjectConfig(extra_param=123)  # type: ignore[call-arg]
 
     # 2. Nested unknown key within typed section of ProjectConfig raises ValidationError
     with pytest.raises(ValidationError, match="extra_forbidden"):
         ProjectConfig(paths={"extra_param": 123})  # type: ignore[arg-type]
 
+    with pytest.raises(ValidationError, match="extra_forbidden"):
+        ProjectConfig(reference_model={"x": 1})  # type: ignore[arg-type]
+
+    with pytest.raises(ValidationError, match="extra_forbidden"):
+        ProjectConfig(drift={"x": 1})  # type: ignore[arg-type]
+
     # 3. Untyped sections still accept arbitrary keys
     cfg = ProjectConfig(
-        reference_model={"custom_param": 10},
-        drift={"custom_param": 20},
         ewc={"custom_param": 30},
         replay={"custom_param": 40},
         retrain={"custom_param": 50},
         serving={"custom_param": 60},
     )
-    assert cfg.reference_model["custom_param"] == 10
-    assert cfg.drift["custom_param"] == 20
     assert cfg.ewc["custom_param"] == 30
     assert cfg.replay["custom_param"] == 40
     assert cfg.retrain["custom_param"] == 50
@@ -393,3 +405,80 @@ def test_lightgbm_grid_config() -> None:
             min_child_samples=20,
             extra_field="rejected",  # type: ignore[call-arg]
         )
+
+
+def test_real_project_yaml_reference_model_and_drift_configs() -> None:
+    cfg = load_config()
+    assert isinstance(cfg.reference_model, ReferenceModelConfig)
+    assert cfg.reference_model.refresh_every_days == 90
+    assert cfg.reference_model.holiday_window_days == 0
+    assert cfg.reference_model.country_calendars == ["IN", "US"]
+
+    assert isinstance(cfg.drift, DriftConfig)
+    assert cfg.drift.detector == "adwin"
+    assert cfg.drift.adwin_delta == pytest.approx(0.002)
+    assert cfg.drift.cooldown_days == 14
+    assert cfg.drift.severity_override_z == pytest.approx(6.0)
+    assert cfg.drift.baseline_std_window_days == 60
+
+
+def test_load_config_rejects_misspelled_drift_key(tmp_path: Path) -> None:
+    bad_yaml = tmp_path / "bad_drift.yaml"
+    bad_yaml.write_text(
+        """
+drift:
+  adwin_deltaa: 0.002
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError, match="extra_forbidden"):
+        load_config(bad_yaml)
+
+
+def test_reference_model_and_drift_validation_rules() -> None:
+    # ReferenceModelConfig rejections
+    with pytest.raises(ValidationError, match="refresh_every_days"):
+        ReferenceModelConfig(refresh_every_days=0)
+    with pytest.raises(ValidationError, match="holiday_window_days"):
+        ReferenceModelConfig(holiday_window_days=-1)
+    with pytest.raises(ValidationError, match="non-empty"):
+        ReferenceModelConfig(country_calendars=[])
+    with pytest.raises(ValidationError, match="unique"):
+        ReferenceModelConfig(country_calendars=["US", "US"])
+    with pytest.raises(ValidationError, match="two uppercase ASCII letters"):
+        ReferenceModelConfig(country_calendars=["us"])
+    with pytest.raises(ValidationError, match="two uppercase ASCII letters"):
+        ReferenceModelConfig(country_calendars=["USA"])
+    with pytest.raises(ValidationError, match="two uppercase ASCII letters"):
+        ReferenceModelConfig(country_calendars=["U1"])
+    with pytest.raises(ValidationError, match="two uppercase ASCII letters"):
+        ReferenceModelConfig(country_calendars=["\u00c9\u00c9"])
+
+    # DriftConfig rejections
+    with pytest.raises(ValidationError):
+        DriftConfig(detector="ks")  # type: ignore[arg-type]
+    for bad_delta in (0.0, 1.0, -0.1):
+        with pytest.raises(ValidationError, match="adwin_delta"):
+            DriftConfig(adwin_delta=bad_delta)
+    with pytest.raises(ValidationError, match="cooldown_days"):
+        DriftConfig(cooldown_days=-1)
+    with pytest.raises(ValidationError, match="severity_override_z"):
+        DriftConfig(severity_override_z=0.0)
+    with pytest.raises(ValidationError, match="baseline_std_window_days"):
+        DriftConfig(baseline_std_window_days=1)
+
+    # Accepted boundary values
+    ref_ok = ReferenceModelConfig(refresh_every_days=1, holiday_window_days=0)
+    assert ref_ok.refresh_every_days == 1
+    assert ref_ok.holiday_window_days == 0
+
+    drift_ok = DriftConfig(
+        detector="page_hinkley",
+        adwin_delta=0.5,
+        cooldown_days=0,
+        baseline_std_window_days=2,
+    )
+    assert drift_ok.detector == "page_hinkley"
+    assert drift_ok.adwin_delta == pytest.approx(0.5)
+    assert drift_ok.cooldown_days == 0
+    assert drift_ok.baseline_std_window_days == 2
