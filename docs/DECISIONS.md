@@ -338,3 +338,9 @@ Decision:
 5. Independence: M5-2 and later work may not use detector output to change items 1 to 4.
 Alternatives rejected: editing labels or re-running with other parameters; removing Whse_S events from the labels (view (d) of item 4 reports without them and changes no label); a new event-clustering rule chosen after the events were seen.
 Status: accepted (2026-12-06, team decision under the supervisor's delegation).
+
+## D-034 Stage I results explorer (pulled-forward demo dashboard)
+Context: supervisor/external-examiner review is on 2026-12-08; baselines, the AN1 analysis and M5 screening are done, and no drift-aware system exists (D-031).
+Decision: build a read-only explorer in `src/driftcl/dashboard/` that shows only committed reports and, later, hash-verified local data. It adds no BUILD_PLAN milestone to "done", and milestone M12 (the live-system monitoring dashboard) remains unaffected.
+Alternatives rejected: mock or simulated drift-aware results; hand-typed numbers; a notebook.
+Status: proposed (2026-12-06), pending team confirmation.
