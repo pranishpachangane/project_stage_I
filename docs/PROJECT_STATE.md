@@ -7,7 +7,7 @@ M5-1c - Natural-drift screening run and outcome, D-033 (Status: COMPLETE; next: 
 
 ## Completed
 - Milestone M0 completed (repo initialized, environment verified with all checks passed, pre-commit installed, smoke tests passing)
-- Decisions recorded in docs/DECISIONS.md: D-001 through D-033 (D-013 accepted; D-004 confirmed architecture freeze 2026-11-16; D-015 accepted by team agreement; D-018 pre-registered M3 baseline protocol accepted; D-019 supervisor delegation, h = 1 primary, h = 5 secondary, and protocol additions; D-020 decision-map framing, justified criterion, and drift-triggered comparator; D-021 global LightGBM baseline pulled forward as M8a with 20-business-day cadence; D-022 baseline determinism via isolated per-fit generators; D-023 compute and provenance logging contract; D-024 global LightGBM baseline pre-registration; D-025 compute reporting policy and deferred timing protocol; D-026 no-new-runs forecast analysis pre-registration; D-027 D-026 implementation clarifications; D-028 holiday calendar and suppression window; D-029 return days and the Category_028 x Whse_A value -107,497; D-030 natural-drift screening protocol; D-031 schedule to the 2027-03-01 deadline, cut line and M5-1 split; D-032 D-030 implementation clarifications and run protocol; D-033 natural-drift screening outcome and its use in M10)
+- Decisions recorded in docs/DECISIONS.md: D-001 through D-034 (D-013 accepted; D-004 confirmed architecture freeze 2026-11-16; D-015 accepted by team agreement; D-018 pre-registered M3 baseline protocol accepted; D-019 supervisor delegation, h = 1 primary, h = 5 secondary, and protocol additions; D-020 decision-map framing, justified criterion, and drift-triggered comparator; D-021 global LightGBM baseline pulled forward as M8a with 20-business-day cadence; D-022 baseline determinism via isolated per-fit generators; D-023 compute and provenance logging contract; D-024 global LightGBM baseline pre-registration; D-025 compute reporting policy and deferred timing protocol; D-026 no-new-runs forecast analysis pre-registration; D-027 D-026 implementation clarifications; D-028 holiday calendar and suppression window; D-029 return days and the Category_028 x Whse_A value -107,497; D-030 natural-drift screening protocol; D-031 schedule to the 2027-03-01 deadline, cut line and M5-1 split; D-032 D-030 implementation clarifications and run protocol; D-033 natural-drift screening outcome and its use in M10; D-034 proposed Stage I results explorer)
 - Spec issues recorded in docs/SPEC_ISSUES.md: entries 1 through 27 (#16 amended with team delegation, #20 M3 baseline cadence/window, #21 amended with M4 sample-level boolean mask freeze, #22 multi-seed count resolved by D-018 #8, #23 drift-triggered naive fine-tune comparator in M6, #24 global LightGBM baseline pulled forward as M8a, #25 dead test config keys data_dir and artifacts_dir fixed in H1, #15 amended by D-028, #26 holiday window unit, #27 screening labels are not hand-edited)
 - Raw dataset profiled and documented in docs/DATA_PROFILE.md (including Section 7 updated with business-day active tier shift explanation)
 - Milestone M1 completed and verified:
@@ -133,12 +133,17 @@ M5-1c - Natural-drift screening run and outcome, D-033 (Status: COMPLETE; next: 
   - The screen was run once with scripts/screen_natural_drift.py on a clean tree at commit 2a3d3da; the report is docs/results/natural_drift_screening.md (see the hash bullet under Open issues).
   - Outcome: 94 series, 79 screened, 2 degenerate, 12 introductions, 1 insufficient history; 83 change points in 47 series; N_qual 53 (core 37, extended 13, sparse 3); N_strong 38 (core 31, extended 7, sparse 0); D-020 6 floor met, natural drift is the primary evaluation population.
   - docs/DECISIONS.md D-033 (outcome and its use in M10: reported over all events, strong events, events excluding series-death events, and events excluding Whse_S); docs/results/natural_drift_screening_reading.md (exploratory reading: 30 of 53 events in blocks 150 to 170, 19 in Whse_S, 14 start a 40-tick segment, 11 down-steps run to tick 1300, 10 of them Whse_S; no qualifying event is in a D-013 retired series, so the series-death view equals the primary view; excluding Whse_S leaves 34 events, 24 strong).
+- Demo dashboard Step 1 (2026-12-06, branch `demo/stage1-results-explorer`; pulled-forward read-only Stage I results explorer, NOT M12):
+  - `docs/DECISIONS.md`: appended D-034 (`proposed (2026-12-06), pending team confirmation`).
+  - `src/driftcl/dashboard/md_tables.py`: pure markdown section and pipe-table parsing helpers (`ReportFormatError`, `normalize_newlines`, `read_text`, `split_sections`, `parse_pipe_table`, `clean_cell`, `parse_float`, `parse_int`, `parse_mean_std`, `parse_ci`).
+  - `src/driftcl/dashboard/evidence.py`: frozen dataclasses and typed loaders `load_baseline_benchmark`, `load_forecast_analysis`, and `load_natural_drift_screening` (plus `parse_*` text entrypoints), verified CRLF/LF-invariant against committed reports.
+  - `tests/test_dashboard_md_tables.py`, `tests/test_dashboard_evidence.py`, `tests/test_dashboard_imports.py`: 13 new collected test items (11 test functions) covering parsers, golden report values, CRLF equivalence, header/cell-count mutations, and AST import boundary checks (no `torch`, `lightgbm`, or `mlflow`).
 
 ## In progress / resume point
 - Next = M5-2: reference model (seasonal-naive plus holiday regressors, window 0 business ticks per D-028) and ADWIN detector v1 with cooldown, severity override and the holiday exception; residual normaliser decided on warm-up ticks 0..260 only (D-029 5). The screening report is committed (M5-1c) and its labels are fixed (D-033); detector output may not change them.
 
 ## Failing or skipped tests
-- (none) - 371 collected test items (363 test functions) across 24 test files, ruff and pyright clean:
+- (none) - 384 collected test items (374 test functions) across 27 test files, ruff and pyright clean:
   - tests/test_analysis_bootstrap.py: 17
   - tests/test_analysis_gate.py: 11
   - tests/test_analysis_panel.py: 8
@@ -149,6 +154,9 @@ M5-1c - Natural-drift screening run and outcome, D-033 (Status: COMPLETE; next: 
   - tests/test_baselines_neural.py: 41 (43 items)
   - tests/test_batching.py: 24
   - tests/test_config.py: 22
+  - tests/test_dashboard_evidence.py: 4 (6 items)
+  - tests/test_dashboard_imports.py: 1
+  - tests/test_dashboard_md_tables.py: 6
   - tests/test_drift_calendar.py: 10
   - tests/test_drift_screening.py: 13
   - tests/test_harness.py: 15
