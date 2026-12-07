@@ -138,12 +138,19 @@ M5-1c - Natural-drift screening run and outcome, D-033 (Status: COMPLETE; next: 
   - `src/driftcl/dashboard/md_tables.py`: pure markdown section and pipe-table parsing helpers (`ReportFormatError`, `normalize_newlines`, `read_text`, `split_sections`, `parse_pipe_table`, `clean_cell`, `parse_float`, `parse_int`, `parse_mean_std`, `parse_ci`).
   - `src/driftcl/dashboard/evidence.py`: frozen dataclasses and typed loaders `load_baseline_benchmark`, `load_forecast_analysis`, and `load_natural_drift_screening` (plus `parse_*` text entrypoints), verified CRLF/LF-invariant against committed reports.
   - `tests/test_dashboard_md_tables.py`, `tests/test_dashboard_evidence.py`, `tests/test_dashboard_imports.py`: 13 new collected test items (11 test functions) covering parsers, golden report values, CRLF equivalence, header/cell-count mutations, and AST import boundary checks (no `torch`, `lightgbm`, or `mlflow`).
+- Demo dashboard Step 2 (2026-12-07, branch `demo/stage2-app-shell` from `demo/stage1-results-explorer`; read-only Stage I results explorer app shell, NOT M12):
+  - `.streamlit/config.toml`: light projector-friendly theme.
+  - `src/driftcl/dashboard/theme.py`: relative `find_repo_root`, colour-blind-safe `MODEL_COLORS` and `STATUS_COLORS`, `apply_projector_theme`, `inject_projector_css`, and `render_provenance_footer`.
+  - `src/driftcl/dashboard/roadmap.py`: pure parser and status rules over `docs/BUILD_PLAN.md`, `docs/PROJECT_STATE.md`, and `docs/DECISIONS.md` (`D-031` timeline groups, `count_decisions`, `count_test_functions`, `d031_confirms_no_drift_system`).
+  - `src/driftcl/dashboard/integrity.py`: 8 pure live cross-document and local-parquet SHA-256 verification checks (`IntegrityCheck`, `run_all_integrity_checks`).
+  - `src/driftcl/dashboard/app.py` and `src/driftcl/dashboard/views/{overview,roadmap,integrity}.py`: `st.navigation` + `st.Page` + `@st.cache_data` loaders, Overview KPIs and D-031 banner, Roadmap progress/table/timeline, and Integrity table with red highlighting on failures.
+  - `tests/test_dashboard_{imports,integrity,roadmap,app}.py`: 10 new test functions covering strict UI/ML AST import boundaries, live & corrupted integrity checks, synthetic & real roadmap rules, D-031 banner guard, and `AppTest` rendering.
 
 ## In progress / resume point
 - Next = M5-2: reference model (seasonal-naive plus holiday regressors, window 0 business ticks per D-028) and ADWIN detector v1 with cooldown, severity override and the holiday exception; residual normaliser decided on warm-up ticks 0..260 only (D-029 5). The screening report is committed (M5-1c) and its labels are fixed (D-033); detector output may not change them.
 
 ## Failing or skipped tests
-- (none) - 384 collected test items (374 test functions) across 27 test files, ruff and pyright clean:
+- (none) - 394 collected test items (384 test functions) across 30 test files, ruff and pyright clean:
   - tests/test_analysis_bootstrap.py: 17
   - tests/test_analysis_gate.py: 11
   - tests/test_analysis_panel.py: 8
@@ -154,9 +161,12 @@ M5-1c - Natural-drift screening run and outcome, D-033 (Status: COMPLETE; next: 
   - tests/test_baselines_neural.py: 41 (43 items)
   - tests/test_batching.py: 24
   - tests/test_config.py: 22
+  - tests/test_dashboard_app.py: 5
   - tests/test_dashboard_evidence.py: 4 (6 items)
   - tests/test_dashboard_imports.py: 1
+  - tests/test_dashboard_integrity.py: 3
   - tests/test_dashboard_md_tables.py: 6
+  - tests/test_dashboard_roadmap.py: 2
   - tests/test_drift_calendar.py: 10
   - tests/test_drift_screening.py: 13
   - tests/test_harness.py: 15
