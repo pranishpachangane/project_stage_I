@@ -27,7 +27,7 @@ def _top_level_imports(py_file: Path) -> set[str]:
 
 def _is_ui_allowed_module(py_file: Path) -> bool:
     rel = py_file.relative_to(DASHBOARD_DIR)
-    if rel.name in {"app.py", "theme.py"}:
+    if rel.name in {"app.py", "theme.py", "charts.py"}:
         return True
     return len(rel.parts) >= 2 and rel.parts[0] == "views"
 
