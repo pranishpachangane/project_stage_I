@@ -344,3 +344,9 @@ Context: supervisor/external-examiner review is on 2026-12-08; baselines, the AN
 Decision: build a read-only explorer in `src/driftcl/dashboard/` that shows only committed reports and, later, hash-verified local data. It adds no BUILD_PLAN milestone to "done", and milestone M12 (the live-system monitoring dashboard) remains unaffected.
 Alternatives rejected: mock or simulated drift-aware results; hand-typed numbers; a notebook.
 Status: proposed (2026-12-06), pending team confirmation.
+
+## D-035 Explorer roadmap status overrides for M4 and M8
+Context: rule-based status parsing of `docs/BUILD_PLAN.md` and `docs/PROJECT_STATE.md` was ambiguous for `M4` (which uses `- M4 slice 4a` and `- M4 closing slice:` rather than a `(done)` marker or `Milestone M4 completed` line) and `M8` (whose three `M8a-*` sub-rows are `(done)` while the parent `M8` row also names the unstarted `per-series (no backbone) variant`).
+Decision: apply explicit `STATUS_OVERRIDES` in `src/driftcl/dashboard/roadmap.py`: `M4 -> "done"` (evidenced by `docs/DECISIONS.md` heading `"D-004 Model architecture - frozen at M4 (confirmed 2026-11-16)"`, `docs/PROJECT_STATE.md` `"M4 closing slice"`, and `tests/test_batching.py` `"def test_collate_with_padding"`); `M8 -> "partial"` with label `"LightGBM part done; per-series variant not started"` (evidenced by `docs/BUILD_PLAN.md` `"per-series (no backbone) variant"`, `docs/PROJECT_STATE.md` `"M8a Slice 3 (M8a-3) completed"`, and `docs/DECISIONS.md` `"M8 per-series no-backbone variant"`). Every evidence substring is guarded by automated tests so an override cannot silently go stale.
+Alternatives rejected: editing `docs/BUILD_PLAN.md` or `docs/PROJECT_STATE.md` to fit the dashboard parser.
+Status: proposed (2026-12-07), pending team confirmation.
