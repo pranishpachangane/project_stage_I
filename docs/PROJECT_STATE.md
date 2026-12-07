@@ -7,7 +7,7 @@ M5-1c - Natural-drift screening run and outcome, D-033 (Status: COMPLETE; next: 
 
 ## Completed
 - Milestone M0 completed (repo initialized, environment verified with all checks passed, pre-commit installed, smoke tests passing)
-- Decisions recorded in docs/DECISIONS.md: D-001 through D-034 (D-013 accepted; D-004 confirmed architecture freeze 2026-11-16; D-015 accepted by team agreement; D-018 pre-registered M3 baseline protocol accepted; D-019 supervisor delegation, h = 1 primary, h = 5 secondary, and protocol additions; D-020 decision-map framing, justified criterion, and drift-triggered comparator; D-021 global LightGBM baseline pulled forward as M8a with 20-business-day cadence; D-022 baseline determinism via isolated per-fit generators; D-023 compute and provenance logging contract; D-024 global LightGBM baseline pre-registration; D-025 compute reporting policy and deferred timing protocol; D-026 no-new-runs forecast analysis pre-registration; D-027 D-026 implementation clarifications; D-028 holiday calendar and suppression window; D-029 return days and the Category_028 x Whse_A value -107,497; D-030 natural-drift screening protocol; D-031 schedule to the 2027-03-01 deadline, cut line and M5-1 split; D-032 D-030 implementation clarifications and run protocol; D-033 natural-drift screening outcome and its use in M10; D-034 proposed Stage I results explorer)
+- Decisions recorded in docs/DECISIONS.md: D-001 through D-035 (D-013 accepted; D-004 confirmed architecture freeze 2026-11-16; D-015 accepted by team agreement; D-018 pre-registered M3 baseline protocol accepted; D-019 supervisor delegation, h = 1 primary, h = 5 secondary, and protocol additions; D-020 decision-map framing, justified criterion, and drift-triggered comparator; D-021 global LightGBM baseline pulled forward as M8a with 20-business-day cadence; D-022 baseline determinism via isolated per-fit generators; D-023 compute and provenance logging contract; D-024 global LightGBM baseline pre-registration; D-025 compute reporting policy and deferred timing protocol; D-026 no-new-runs forecast analysis pre-registration; D-027 D-026 implementation clarifications; D-028 holiday calendar and suppression window; D-029 return days and the Category_028 x Whse_A value -107,497; D-030 natural-drift screening protocol; D-031 schedule to the 2027-03-01 deadline, cut line and M5-1 split; D-032 D-030 implementation clarifications and run protocol; D-033 natural-drift screening outcome and its use in M10; D-034 proposed Stage I results explorer; D-035 proposed roadmap status overrides for M4 and M8)
 - Spec issues recorded in docs/SPEC_ISSUES.md: entries 1 through 27 (#16 amended with team delegation, #20 M3 baseline cadence/window, #21 amended with M4 sample-level boolean mask freeze, #22 multi-seed count resolved by D-018 #8, #23 drift-triggered naive fine-tune comparator in M6, #24 global LightGBM baseline pulled forward as M8a, #25 dead test config keys data_dir and artifacts_dir fixed in H1, #15 amended by D-028, #26 holiday window unit, #27 screening labels are not hand-edited)
 - Raw dataset profiled and documented in docs/DATA_PROFILE.md (including Section 7 updated with business-day active tier shift explanation)
 - Milestone M1 completed and verified:
@@ -145,12 +145,18 @@ M5-1c - Natural-drift screening run and outcome, D-033 (Status: COMPLETE; next: 
   - `src/driftcl/dashboard/integrity.py`: 8 pure live cross-document and local-parquet SHA-256 verification checks (`IntegrityCheck`, `run_all_integrity_checks`).
   - `src/driftcl/dashboard/app.py` and `src/driftcl/dashboard/views/{overview,roadmap,integrity}.py`: `st.navigation` + `st.Page` + `@st.cache_data` loaders, Overview KPIs and D-031 banner, Roadmap progress/table/timeline, and Integrity table with red highlighting on failures.
   - `tests/test_dashboard_{imports,integrity,roadmap,app}.py`: 10 new test functions covering strict UI/ML AST import boundaries, live & corrupted integrity checks, synthetic & real roadmap rules, D-031 banner guard, and `AppTest` rendering.
+- Demo dashboard Step 3 (2026-12-07, branch `demo/stage3-results-pages` from `demo/stage2-app-shell`; Step 2 fixes + Baselines and Statistics pages, NOT M12):
+  - `docs/DECISIONS.md`: appended D-035 (`proposed (2026-12-07), pending team confirmation`) for `M4` (`done`) and `M8` (`partial`: LightGBM part done; per-series variant not started) overrides.
+  - `.streamlit/config.toml`: added `[client] toolbarMode = "minimal"`.
+  - `src/driftcl/dashboard/roadmap.py` & `views/{overview,roadmap,integrity}.py`: added `STATUS_OVERRIDES`, `verify_override_evidence`, and `Source` column; split Overview into Done / Partly built / Not started with zero `see evidence` rows; removed Roadmap progress bar; compacted Integrity to `Status | Claim | Detail` sorted FAIL-first with per-row expanders.
+  - `src/driftcl/dashboard/charts.py`, `views/{baselines,statistics}.py`, and `app.py`: added 4 pure Plotly chart builders (`build_core_mase_dot_plot`, `build_tier_metric_chart`, `build_bootstrap_forest_plot`, `build_over_time_chart`) and registered Baselines & Statistics pages (with within-family MLP compute ratios, LightGBM selection table, 3/N uniform reference, lower-volume Spearman rows, and verbatim `forecast_analysis_reading.md` expander).
+  - `tests/test_dashboard_{imports,roadmap,app,charts}.py`: added chart-data fidelity & mutation tests, AppTest selector/caution tests, `PerSeries`/`no-backbone` guard, and override-evidence staleness tests (10 new test functions).
 
 ## In progress / resume point
 - Next = M5-2: reference model (seasonal-naive plus holiday regressors, window 0 business ticks per D-028) and ADWIN detector v1 with cooldown, severity override and the holiday exception; residual normaliser decided on warm-up ticks 0..260 only (D-029 5). The screening report is committed (M5-1c) and its labels are fixed (D-033); detector output may not change them.
 
 ## Failing or skipped tests
-- (none) - 394 collected test items (384 test functions) across 30 test files, ruff and pyright clean:
+- (none) - 404 collected test items (394 test functions) across 31 test files, ruff and pyright clean:
   - tests/test_analysis_bootstrap.py: 17
   - tests/test_analysis_gate.py: 11
   - tests/test_analysis_panel.py: 8
@@ -161,12 +167,13 @@ M5-1c - Natural-drift screening run and outcome, D-033 (Status: COMPLETE; next: 
   - tests/test_baselines_neural.py: 41 (43 items)
   - tests/test_batching.py: 24
   - tests/test_config.py: 22
-  - tests/test_dashboard_app.py: 5
+  - tests/test_dashboard_app.py: 8
+  - tests/test_dashboard_charts.py: 4
   - tests/test_dashboard_evidence.py: 4 (6 items)
   - tests/test_dashboard_imports.py: 1
   - tests/test_dashboard_integrity.py: 3
   - tests/test_dashboard_md_tables.py: 6
-  - tests/test_dashboard_roadmap.py: 2
+  - tests/test_dashboard_roadmap.py: 5
   - tests/test_drift_calendar.py: 10
   - tests/test_drift_screening.py: 13
   - tests/test_harness.py: 15
