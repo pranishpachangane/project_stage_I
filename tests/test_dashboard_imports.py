@@ -9,6 +9,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DASHBOARD_DIR = REPO_ROOT / "src" / "driftcl" / "dashboard"
 FORBIDDEN_IMPORTS = frozenset({"torch", "lightgbm", "mlflow"})
+UI_IMPORTS = frozenset({"streamlit", "plotly"})
 ALLOWED_THIRD_PARTY = frozenset({"pandas", "yaml", "pydantic", "plotly", "streamlit"})
 
 
@@ -24,14 +25,26 @@ def _top_level_imports(py_file: Path) -> set[str]:
     return imported
 
 
-def test_dashboard_modules_do_not_import_heavy_ml_packages() -> None:
-    py_files = sorted(DASHBOARD_DIR.glob("*.py"))
-    assert py_files, "Expected at least one Python file under src/driftcl/dashboard/"
+def _is_ui_allowed_module(py_file: Path) -> bool:
+    rel = py_file.relative_to(DASHBOARD_DIR)
+    if rel.name in {"app.py", "theme.py"}:
+        return True
+    return len(rel.parts) >= 2 and rel.parts[0] == "views"
+
+
+def test_dashboard_import_boundaries() -> None:
+    py_files = sorted(DASHBOARD_DIR.rglob("*.py"))
+    assert py_files, "Expected Python files under src/driftcl/dashboard/"
 
     allowed_roots = sys.stdlib_module_names | ALLOWED_THIRD_PARTY | {"driftcl"}
     for py_file in py_files:
         imports = _top_level_imports(py_file)
         forbidden_found = imports & FORBIDDEN_IMPORTS
         assert not forbidden_found, f"{py_file.name} imports forbidden packages: {forbidden_found}"
+
         unexpected = imports - allowed_roots
         assert not unexpected, f"{py_file.name} imports disallowed packages: {unexpected}"
+
+        if not _is_ui_allowed_module(py_file):
+            ui_found = imports & UI_IMPORTS
+            assert not ui_found, f"{py_file.name} must not import UI/chart packages: {ui_found}"
