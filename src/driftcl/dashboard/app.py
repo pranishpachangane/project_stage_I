@@ -15,6 +15,7 @@ from driftcl.dashboard.evidence import (
     load_natural_drift_screening,
 )
 from driftcl.dashboard.integrity import IntegrityCheck, run_all_integrity_checks
+from driftcl.dashboard.md_tables import read_text
 from driftcl.dashboard.roadmap import (
     RoadmapSummary,
     count_decisions,
@@ -22,9 +23,11 @@ from driftcl.dashboard.roadmap import (
     load_roadmap,
 )
 from driftcl.dashboard.theme import find_repo_root, inject_projector_css
+from driftcl.dashboard.views.baselines import render_baselines
 from driftcl.dashboard.views.integrity import render_integrity
 from driftcl.dashboard.views.overview import render_overview
 from driftcl.dashboard.views.roadmap import render_roadmap
+from driftcl.dashboard.views.statistics import render_statistics
 
 
 @st.cache_data
@@ -39,6 +42,12 @@ def get_baseline_report(repo_root_str: str) -> BaselineBenchmarkReport:
 def get_forecast_report(repo_root_str: str) -> ForecastAnalysisReport:
     """Load and cache docs/results/forecast_analysis.md."""
     return load_forecast_analysis(Path(repo_root_str) / "docs" / "results" / "forecast_analysis.md")
+
+
+@st.cache_data
+def get_forecast_reading_text(repo_root_str: str) -> str:
+    """Load and cache docs/results/forecast_analysis_reading.md verbatim."""
+    return read_text(Path(repo_root_str) / "docs" / "results" / "forecast_analysis_reading.md")
 
 
 @st.cache_data
@@ -57,6 +66,7 @@ def get_roadmap_summary(repo_root_str: str) -> RoadmapSummary:
         root / "docs" / "BUILD_PLAN.md",
         root / "docs" / "PROJECT_STATE.md",
         root / "docs" / "DECISIONS.md",
+        repo_root=root,
     )
 
 
@@ -95,6 +105,19 @@ def _overview_page() -> None:
     )
 
 
+def _baselines_page() -> None:
+    root_str = str(find_repo_root())
+    render_baselines(baseline=get_baseline_report(root_str))
+
+
+def _statistics_page() -> None:
+    root_str = str(find_repo_root())
+    render_statistics(
+        forecast=get_forecast_report(root_str),
+        reading_text=get_forecast_reading_text(root_str),
+    )
+
+
 def _roadmap_page() -> None:
     root_str = str(find_repo_root())
     render_roadmap(roadmap=get_roadmap_summary(root_str))
@@ -120,6 +143,8 @@ def main() -> None:
 
     pages = [
         st.Page(_overview_page, title="Overview", url_path="overview", default=True),
+        st.Page(_baselines_page, title="Baselines", url_path="baselines"),
+        st.Page(_statistics_page, title="Statistics", url_path="statistics"),
         st.Page(_roadmap_page, title="Roadmap", url_path="roadmap"),
         st.Page(_integrity_page, title="Integrity", url_path="integrity"),
     ]
