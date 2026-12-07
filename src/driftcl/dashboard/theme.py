@@ -24,9 +24,7 @@ STATUS_COLORS: dict[str, str] = {
     "FAIL": "#D55E00",
     "NOT CHECKED": "#7F7F7F",
     "done": "#009E73",
-    "done (evidence in PROJECT_STATE)": "#0072B2",
     "partial": "#E69F00",
-    "see evidence": "#CC79A7",
     "not started": "#7F7F7F",
 }
 

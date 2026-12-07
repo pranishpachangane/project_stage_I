@@ -25,29 +25,43 @@ def status_label(passed: bool | None) -> str:
     return "NOT CHECKED"
 
 
+def sort_checks_fail_first(checks: Sequence[IntegrityCheck]) -> list[IntegrityCheck]:
+    """Sort FAIL rows first, then NOT CHECKED, then PASS, preserving relative order."""
+
+    def _key(chk: IntegrityCheck) -> int:
+        if chk.passed is False:
+            return 0
+        if chk.passed is None:
+            return 1
+        return 2
+
+    return sorted(checks, key=_key)
+
+
 def integrity_dataframe(checks: Sequence[IntegrityCheck]) -> pd.DataFrame:
-    """Convert IntegrityCheck records into a DataFrame for display and testing."""
+    """Convert IntegrityCheck records into compact Status-first columns."""
+    ordered = sort_checks_fail_first(checks)
     return pd.DataFrame(
         [
             {
-                "Claim": chk.name,
-                "Source A": chk.a_value,
-                "Source B": chk.b_value,
                 "Status": status_label(chk.passed),
+                "Claim": chk.name,
                 "Detail": chk.detail,
             }
-            for chk in checks
+            for chk in ordered
         ]
     )
 
 
-def _status_cell_style(val: object) -> str:
-    label = str(val)
+def _row_style(row: pd.Series) -> list[str]:
+    label = str(row["Status"])
     if label == "FAIL":
-        return "background-color: #FADBD8; color: #922B21; font-weight: 700;"
-    if label == "PASS":
-        return "background-color: #D5F5E3; color: #1E8449; font-weight: 700;"
-    return "background-color: #EAECEE; color: #566573; font-weight: 600;"
+        style = "background-color: #FADBD8; color: #922B21; font-weight: 700;"
+    elif label == "PASS":
+        style = "background-color: #D5F5E3; color: #1E8449; font-weight: 600;"
+    else:
+        style = "background-color: #EAECEE; color: #566573; font-weight: 600;"
+    return [style if col == "Status" or label == "FAIL" else "" for col in row.index]
 
 
 def render_integrity(
@@ -57,27 +71,44 @@ def render_integrity(
     forecast: ForecastAnalysisReport,
     screening: NaturalDriftScreeningReport,
 ) -> None:
-    """Render the Integrity page with explicit red highlighting on any FAIL."""
+    """Render the Integrity page with Status first, FAIL rows red and sorted first."""
     st.title("Integrity Checks")
 
-    n_pass = sum(1 for c in checks if c.passed is True)
-    n_fail = sum(1 for c in checks if c.passed is False)
-    n_unchecked = sum(1 for c in checks if c.passed is None)
+    ordered = sort_checks_fail_first(checks)
+    n_pass = sum(1 for c in ordered if c.passed is True)
+    n_fail = sum(1 for c in ordered if c.passed is False)
+    n_unchecked = sum(1 for c in ordered if c.passed is None)
 
     c1, c2, c3 = st.columns(3)
     c1.metric("PASS", f"{n_pass}")
     c2.metric("FAIL", f"{n_fail}")
     c3.metric("NOT CHECKED", f"{n_unchecked}")
 
-    failing = [c for c in checks if c.passed is False]
+    failing = [c for c in ordered if c.passed is False]
     if failing:
         st.error(
             "Integrity failures detected: " + "; ".join(f"{c.name} ({c.detail})" for c in failing)
         )
 
-    df = integrity_dataframe(checks)
-    styled = df.style.map(_status_cell_style, subset=["Status"])
-    st.dataframe(styled, use_container_width=True, hide_index=True)
+    df = integrity_dataframe(ordered)
+    styled = df.style.apply(_row_style, axis=1)
+    st.dataframe(
+        styled,
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "Status": st.column_config.TextColumn("Status", width="small"),
+            "Claim": st.column_config.TextColumn("Claim", width="medium"),
+            "Detail": st.column_config.TextColumn("Detail", width="large"),
+        },
+    )
+
+    st.subheader("Show compared values")
+    for chk in ordered:
+        lbl = status_label(chk.passed)
+        with st.expander(f"[{lbl}] {chk.name} — Show compared values"):
+            st.markdown(f"**Source A**: `{chk.a_value}`")
+            st.markdown(f"**Source B**: `{chk.b_value}`")
 
     render_provenance_footer(
         [

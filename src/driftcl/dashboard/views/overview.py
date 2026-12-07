@@ -74,20 +74,24 @@ def compute_overview_kpis(
     )
 
 
-def build_exists_vs_missing_lists(
+def build_status_groups(
     roadmap: RoadmapSummary,
-) -> tuple[list[str], list[str]]:
-    """Build 'what exists' and 'what does not' lists from derived Roadmap rows."""
-    exists_statuses = {"done", "done (evidence in PROJECT_STATE)", "partial", "see evidence"}
-    exists_items: list[str] = []
-    missing_items: list[str] = []
+) -> tuple[list[str], list[str], list[str]]:
+    """Partition Roadmap rows into Done, Partly built (partial), and Not started lists."""
+    done_items: list[str] = []
+    partial_items: list[str] = []
+    not_started_items: list[str] = []
     for row in roadmap.rows:
-        entry = f"**{row.id}** — {row.name} (`{row.status}`)"
-        if row.status in exists_statuses:
-            exists_items.append(entry)
+        if row.status == "done":
+            done_items.append(f"**{row.id}** — {row.name}")
+        elif row.status == "partial":
+            detail = row.status_label if row.status_label != "partial" else row.evidence
+            partial_items.append(f"**{row.id}** — {row.name} ({detail})")
+        elif row.status == "not started":
+            not_started_items.append(f"**{row.id}** — {row.name}")
         else:
-            missing_items.append(entry)
-    return exists_items, missing_items
+            raise ValueError(f"Unexpected roadmap status for Overview: {row.id}: {row.status!r}")
+    return done_items, partial_items, not_started_items
 
 
 def render_overview(
@@ -137,15 +141,18 @@ def render_overview(
     c6.metric("Decisions", f"{kpis.decisions_count}")
     c7.metric("Test functions", f"{kpis.test_functions_count}")
 
-    st.subheader("What Exists vs What Does Not")
-    exists_items, missing_items = build_exists_vs_missing_lists(roadmap)
-    col_exists, col_missing = st.columns(2)
-    with col_exists:
-        st.markdown("**What exists (derived from Roadmap)**")
-        st.markdown("\n".join(f"- {item}" for item in exists_items))
+    st.subheader("Project Scope Status (from Roadmap)")
+    done_items, partial_items, not_started_items = build_status_groups(roadmap)
+    col_done, col_partial, col_missing = st.columns(3)
+    with col_done:
+        st.markdown("**Done**")
+        st.markdown("\n".join(f"- {item}" for item in done_items))
+    with col_partial:
+        st.markdown("**Partly built (partial)**")
+        st.markdown("\n".join(f"- {item}" for item in partial_items))
     with col_missing:
-        st.markdown("**What does not exist yet (derived from Roadmap)**")
-        st.markdown("\n".join(f"- {item}" for item in missing_items))
+        st.markdown("**Not started**")
+        st.markdown("\n".join(f"- {item}" for item in not_started_items))
 
     render_provenance_footer(
         [

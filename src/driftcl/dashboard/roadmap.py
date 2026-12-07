@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,14 +21,76 @@ D031_NO_DRIFT_SENTENCE = "no drift-aware system exists"
 
 
 @dataclass(frozen=True)
+class EvidenceItem:
+    """One repository file path paired with an exact substring expected inside it."""
+
+    file_path: str
+    substring: str
+
+
+@dataclass(frozen=True)
+class StatusOverride:
+    """Explicit roadmap override backed by verifiable repository evidence substrings."""
+
+    id: str
+    status: str
+    label: str
+    evidence_items: tuple[EvidenceItem, ...]
+
+
+STATUS_OVERRIDES: dict[str, StatusOverride] = {
+    "M4": StatusOverride(
+        id="M4",
+        status="done",
+        label="done",
+        evidence_items=(
+            EvidenceItem(
+                file_path="docs/DECISIONS.md",
+                substring="D-004 Model architecture - frozen at M4 (confirmed 2026-11-16)",
+            ),
+            EvidenceItem(
+                file_path="docs/PROJECT_STATE.md",
+                substring="M4 closing slice",
+            ),
+            EvidenceItem(
+                file_path="tests/test_batching.py",
+                substring="def test_collate_with_padding",
+            ),
+        ),
+    ),
+    "M8": StatusOverride(
+        id="M8",
+        status="partial",
+        label="LightGBM part done; per-series variant not started",
+        evidence_items=(
+            EvidenceItem(
+                file_path="docs/BUILD_PLAN.md",
+                substring="per-series (no backbone) variant",
+            ),
+            EvidenceItem(
+                file_path="docs/PROJECT_STATE.md",
+                substring="M8a Slice 3 (M8a-3) completed",
+            ),
+            EvidenceItem(
+                file_path="docs/DECISIONS.md",
+                substring="M8 per-series no-backbone variant",
+            ),
+        ),
+    ),
+}
+
+
+@dataclass(frozen=True)
 class MilestoneRow:
-    """One milestone row from docs/BUILD_PLAN.md paired with derived status and evidence."""
+    """One milestone row from docs/BUILD_PLAN.md paired with derived status and source."""
 
     id: str
     name: str
     tier: str
     done_when: str
     status: str
+    status_label: str
+    source: str
     evidence: str
 
 
@@ -52,6 +115,29 @@ class RoadmapSummary:
     done_count: int
     total_count: int
     timeline_groups: tuple[TimelineGroup, ...]
+
+
+def verify_override_evidence(
+    repo_root: Path,
+    overrides: Mapping[str, StatusOverride] = STATUS_OVERRIDES,
+) -> None:
+    """Verify every override evidence substring still exists in its named file."""
+    for mid, override in overrides.items():
+        for item in override.evidence_items:
+            target = repo_root / item.file_path
+            if not target.is_file():
+                raise ReportFormatError(
+                    item.file_path,
+                    f"STATUS_OVERRIDES[{mid}]",
+                    f"evidence file not found: {item.file_path}",
+                )
+            content = read_text(target)
+            if item.substring not in content:
+                raise ReportFormatError(
+                    item.file_path,
+                    f"STATUS_OVERRIDES[{mid}]",
+                    f"expected substring {item.substring!r} not found",
+                )
 
 
 def _sub_row_ids(parent_id: str, all_ids: list[str]) -> list[str]:
@@ -86,6 +172,13 @@ def _match_rule2_lines(milestone_id: str, completed_lines: list[str]) -> list[st
 def _match_ambiguous_bullet_lines(milestone_id: str, completed_lines: list[str]) -> list[str]:
     pattern = re.compile(rf"^-\s+(?:Milestone\s+)?{re.escape(milestone_id)}\b")
     return [line for line in completed_lines if pattern.match(line) is not None]
+
+
+def _format_override_evidence(override: StatusOverride) -> str:
+    refs = "; ".join(f'{item.file_path}: "{item.substring}"' for item in override.evidence_items)
+    if override.label != override.status:
+        return f"{override.label} ({refs})"
+    return refs
 
 
 def _parse_d031_windows(decisions_text: str) -> dict[str, str]:
@@ -123,8 +216,10 @@ def parse_roadmap(
     build_plan_path: Path,
     project_state_path: Path,
     decisions_path: Path,
+    overrides: Mapping[str, StatusOverride] | None = None,
 ) -> RoadmapSummary:
-    """Derive milestone statuses, counts, and D-031 timeline groups from repo docs."""
+    """Derive milestone statuses, sources, and D-031 timeline groups from repo docs."""
+    active_overrides = STATUS_OVERRIDES if overrides is None else overrides
     raw_rows = parse_pipe_table(
         build_plan_text,
         ["#", "Milestone", "Tier", "Done when"],
@@ -137,49 +232,69 @@ def parse_roadmap(
     all_ids = [item[0] for item in parsed_items]
     completed_lines = _extract_completed_lines(project_state_text)
 
-    # First pass: leaf/direct status from Rule 1 and Rule 2.
-    base_status: dict[str, tuple[str, str]] = {}
+    # First pass: direct status from overrides, Rule 1 (done marker), and Rule 2 (PROJECT_STATE).
+    base_done: dict[str, tuple[str, str, str]] = {}
     for mid, _name, _tier, done_when in parsed_items:
+        if mid in active_overrides:
+            ov = active_overrides[mid]
+            if ov.status == "done":
+                base_done[mid] = (ov.label, "override (D-035)", _format_override_evidence(ov))
+            continue
         if "(done)" in done_when.lower():
-            base_status[mid] = ("done", "Marked (done) in docs/BUILD_PLAN.md")
+            base_done[mid] = ("done", "BUILD_PLAN marker", "Marked (done) in docs/BUILD_PLAN.md")
             continue
         rule2_matches = _match_rule2_lines(mid, completed_lines)
         if rule2_matches:
-            base_status[mid] = (
-                "done (evidence in PROJECT_STATE)",
-                " | ".join(rule2_matches),
-            )
+            base_done[mid] = ("done", "PROJECT_STATE line", " | ".join(rule2_matches))
 
-    # Second pass: resolve parent milestones (Rule 3) and ambiguous rows ("see evidence").
+    # Second pass: finalize all rows, guarding parent rollups against false k-of-k completion.
     final_rows: list[MilestoneRow] = []
     for mid, name, tier, done_when in parsed_items:
-        if mid in base_status:
-            status, evidence = base_status[mid]
+        if mid in active_overrides:
+            ov = active_overrides[mid]
+            status = ov.status
+            status_label = ov.label
+            source = "override (D-035)"
+            evidence = _format_override_evidence(ov)
+        elif mid in base_done:
+            status = "done"
+            status_label, source, evidence = base_done[mid]
         else:
             sub_ids = _sub_row_ids(mid, all_ids)
             if sub_ids:
-                done_subs = [sid for sid in sub_ids if sid in base_status]
+                done_subs = [sid for sid in sub_ids if sid in base_done]
                 k = len(done_subs)
                 n = len(sub_ids)
                 if 0 < k < n:
                     status = "partial"
+                    status_label = "partial"
+                    source = "BUILD_PLAN marker"
                     evidence = f"{k} of {n} sub-milestones done"
                 elif k == n:
+                    # Parent row names work beyond sub-rows and has no (done) marker.
                     status = "see evidence"
+                    status_label = "see evidence"
+                    source = "BUILD_PLAN marker"
                     evidence = (
-                        f"{k} of {n} sub-milestones done ({', '.join(sub_ids)}); "
-                        "parent row has no (done) marker in BUILD_PLAN.md"
+                        f"All {n} sub-milestones ({', '.join(sub_ids)}) done, "
+                        "but parent row has no (done) marker"
                     )
                 else:
                     status = "not started"
+                    status_label = "not started"
+                    source = "BUILD_PLAN marker"
                     evidence = ""
             else:
                 ambiguous_lines = _match_ambiguous_bullet_lines(mid, completed_lines)
                 if ambiguous_lines:
                     status = "see evidence"
+                    status_label = "see evidence"
+                    source = "PROJECT_STATE line"
                     evidence = " | ".join(ambiguous_lines)
                 else:
                     status = "not started"
+                    status_label = "not started"
+                    source = "BUILD_PLAN marker"
                     evidence = ""
 
         final_rows.append(
@@ -189,19 +304,18 @@ def parse_roadmap(
                 tier=tier,
                 done_when=done_when,
                 status=status,
+                status_label=status_label,
+                source=source,
                 evidence=evidence,
             )
         )
 
-    done_count = sum(
-        1 for row in final_rows if row.status in {"done", "done (evidence in PROJECT_STATE)"}
-    )
-
+    done_count = sum(1 for row in final_rows if row.status == "done")
     row_by_id = {row.id: row for row in final_rows}
 
     def _group_summary(ids: tuple[str, ...]) -> str:
         present = [row_by_id[mid] for mid in ids if mid in row_by_id]
-        done_n = sum(1 for r in present if r.status in {"done", "done (evidence in PROJECT_STATE)"})
+        done_n = sum(1 for r in present if r.status == "done")
         return f"{done_n} of {len(present)} rows done"
 
     d031 = _parse_d031_windows(decisions_text)
@@ -292,11 +406,15 @@ def load_roadmap(
     build_plan_path: str | Path,
     project_state_path: str | Path,
     decisions_path: str | Path,
+    *,
+    repo_root: Path | None = None,
 ) -> RoadmapSummary:
-    """Load docs/BUILD_PLAN.md, docs/PROJECT_STATE.md, and docs/DECISIONS.md into RoadmapSummary."""
+    """Load BUILD_PLAN, PROJECT_STATE, and DECISIONS, verifying D-035 override evidence."""
     bp = Path(build_plan_path)
     ps = Path(project_state_path)
     dec = Path(decisions_path)
+    inferred_root = repo_root if repo_root is not None else bp.resolve().parents[1]
+    verify_override_evidence(inferred_root, STATUS_OVERRIDES)
     return parse_roadmap(
         read_text(bp),
         read_text(ps),
@@ -304,6 +422,7 @@ def load_roadmap(
         build_plan_path=bp,
         project_state_path=ps,
         decisions_path=dec,
+        overrides=STATUS_OVERRIDES,
     )
 
 

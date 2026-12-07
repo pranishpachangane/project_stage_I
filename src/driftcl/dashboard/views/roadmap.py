@@ -14,6 +14,11 @@ from driftcl.dashboard.theme import (
     render_provenance_footer,
 )
 
+ROADMAP_TABLE_CAPTION = (
+    "BUILD_PLAN rows by status (rows are milestones and sub-milestones; "
+    "this is not a percent-complete measure)"
+)
+
 
 def roadmap_dataframe(roadmap: RoadmapSummary) -> pd.DataFrame:
     """Convert derived milestone rows into a DataFrame for display and testing."""
@@ -24,6 +29,7 @@ def roadmap_dataframe(roadmap: RoadmapSummary) -> pd.DataFrame:
                 "Milestone": row.name,
                 "Tier": row.tier,
                 "Status": row.status,
+                "Source": row.source,
                 "Evidence": row.evidence,
                 "Done when": row.done_when,
             }
@@ -53,13 +59,7 @@ def _status_style(val: object) -> str:
 
 
 def _build_status_strip_chart(roadmap: RoadmapSummary) -> go.Figure:
-    status_order = [
-        "done",
-        "done (evidence in PROJECT_STATE)",
-        "partial",
-        "see evidence",
-        "not started",
-    ]
+    status_order = ["done", "partial", "not started"]
     counts = {
         status: sum(1 for row in roadmap.rows if row.status == status) for status in status_order
     }
@@ -77,42 +77,36 @@ def _build_status_strip_chart(roadmap: RoadmapSummary) -> go.Figure:
                 marker_color=STATUS_COLORS[status],
                 text=[f"{count}"],
                 textposition="inside",
+                hovertemplate=f"{status}: %{{x}} rows<extra></extra>",
             )
         )
     fig.update_layout(barmode="stack", showlegend=True)
-    fig.update_xaxes(title="Row count", dtick=5)
+    fig.update_xaxes(title="Row count (BUILD_PLAN rows)", dtick=5)
     fig.update_yaxes(title="")
-    return apply_projector_theme(fig, title="Milestone Row Status Breakdown", height=220)
+    return apply_projector_theme(fig, title=ROADMAP_TABLE_CAPTION, height=220)
 
 
 def render_roadmap(*, roadmap: RoadmapSummary) -> None:
     """Render the Roadmap page from parsed docs/BUILD_PLAN.md and docs/PROJECT_STATE.md."""
     st.title("Roadmap")
 
-    st.progress(
-        roadmap.done_count / roadmap.total_count if roadmap.total_count else 0.0,
-        text=f"{roadmap.done_count} / {roadmap.total_count} rows done",
-    )
-
     counts_summary = (
         f"done: {sum(1 for r in roadmap.rows if r.status == 'done')} · "
-        f"done (evidence in PROJECT_STATE): "
-        f"{sum(1 for r in roadmap.rows if r.status == 'done (evidence in PROJECT_STATE)')} · "
         f"partial: {sum(1 for r in roadmap.rows if r.status == 'partial')} · "
-        f"see evidence: {sum(1 for r in roadmap.rows if r.status == 'see evidence')} · "
         f"not started: {sum(1 for r in roadmap.rows if r.status == 'not started')}"
     )
     st.caption(counts_summary)
 
-    st.plotly_chart(_build_status_strip_chart(roadmap), use_container_width=True)
+    st.plotly_chart(_build_status_strip_chart(roadmap), width="stretch")
+    st.caption("Source: docs/BUILD_PLAN.md, docs/PROJECT_STATE.md, docs/DECISIONS.md (D-035).")
 
-    st.subheader("Milestone Status Table")
+    st.subheader(ROADMAP_TABLE_CAPTION)
     df = roadmap_dataframe(roadmap)
     styled = df.style.map(_status_style, subset=["Status"])
-    st.dataframe(styled, use_container_width=True, hide_index=True)
+    st.dataframe(styled, width="stretch", hide_index=True)
 
     st.subheader("Milestone Groups & D-031 Target Schedule")
-    st.dataframe(timeline_dataframe(roadmap), use_container_width=True, hide_index=True)
+    st.dataframe(timeline_dataframe(roadmap), width="stretch", hide_index=True)
 
     render_provenance_footer(
         [
